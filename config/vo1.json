@@ -1,0 +1,25 @@
+{
+  "name": "VO1 - Jednoduche planovani",
+  "mode": "ALL",
+  "limit": null,
+  "timeout_seconds": null,
+  "workers": 2,
+  "days": 2,
+  "start_weekday": 1,
+  "capacity": {
+    "weekday": { "day": 1, "night": 1 },
+    "weekend": { "day": 1, "night": 1 }
+  },
+  "rules": {
+    "max_one_shift_per_day": true,
+    "no_day_after_night": false,
+    "min_qualifications": {},
+    "forbidden_pairs": [],
+    "max_consecutive_days": null,
+    "max_consecutive_nights": null
+  },
+  "doctors": [
+    { "name": "Adam" },
+    { "name": "Barbora" }
+  ]
+}
