@@ -1,0 +1,18 @@
+{
+  "name": "R5X - Nedostatek personalu",
+  "mode": "ALL",
+  "workers": 2,
+  "days": 7,
+  "capacity": {
+    "weekday": { "day": 2, "night": 2 },
+    "weekend": { "day": 2, "night": 2 }
+  },
+  "doctors": [
+    { "name": "Adam", "unavailable_days": [5] },
+    { "name": "Barbora", "unavailable_days": [5] },
+    { "name": "Cyril", "unavailable_days": [5] },
+    { "name": "David", "unavailable_days": [5] },
+    { "name": "Eva" },
+    { "name": "Filip" }
+  ]
+}

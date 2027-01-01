@@ -1,0 +1,27 @@
+{
+  "name": "VU3 - Kvalifikace a vztahy mezi lekari",
+  "mode": "LIMIT",
+  "limit": 10,
+  "workers": 4,
+  "days": 7,
+  "capacity": {
+    "weekday": { "day": 2, "night": 2 },
+    "weekend": { "day": 2, "night": 2 }
+  },
+  "rules": {
+    "min_qualifications": { "chirurgie": 1 },
+    "forbidden_pairs": [
+      { "doctors": ["Barbora", "Cyril"] }
+    ]
+  },
+  "doctors": [
+    { "name": "Adam", "qualifications": ["chirurgie"] },
+    { "name": "Barbora", "qualifications": ["chirurgie"] },
+    { "name": "Cyril", "qualifications": ["chirurgie"] },
+    { "name": "David", "must_work_with_any": ["Adam", "Gabriela"] },
+    { "name": "Eva", "unavailable_days": [2, 4] },
+    { "name": "Filip", "unavailable_days": [6, 7] },
+    { "name": "Gabriela", "qualifications": ["chirurgie", "intenzivni_medicina"], "max_consecutive_nights": 1 },
+    { "name": "Hana", "qualifications": ["anesteziologie"], "allowed_shifts": ["day"] }
+  ]
+}

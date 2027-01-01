@@ -1,0 +1,28 @@
+{
+  "name": "O4V - Zmeny v prubehu obdobi",
+  "mode": "LIMIT",
+  "limit": 1,
+  "workers": 4,
+  "days": 28,
+  "capacity": {
+    "weekday": { "day": 3, "night": 2 },
+    "weekend": { "day": 2, "night": 2 }
+  },
+  "rules": {
+    "forbidden_pairs": [
+      { "doctors": ["Eva", "Filip"], "scope": "weekday" }
+    ]
+  },
+  "doctors": [
+    { "name": "Adam", "unavailable_days": [8, 9, 10, 11, 12, 13, 14] },
+    { "name": "Barbora", "unavailable_days": [1, 8, 15] },
+    { "name": "Cyril", "shift_restrictions": [{ "from_day": 1, "to_day": 14, "allowed_shifts": ["day"] }] },
+    { "name": "David", "max_shifts": 8 },
+    { "name": "Eva" },
+    { "name": "Filip" },
+    { "name": "Gabriela", "max_consecutive_days": 3 },
+    { "name": "Hana", "min_day_shifts_per_week": 1 },
+    { "name": "Ivan", "preferred_shift": "night" },
+    { "name": "Jana", "preferred_shift": "day" }
+  ]
+}
