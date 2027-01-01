@@ -7,22 +7,26 @@ import os
 WEEKDAYS = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"]
 
 
+# prevede cislo dne na text se dnem v tydnu (odecte se 1 protoze indexy jedou od 0)
 def get_day_label(cfg, day):
     weekday_index = (cfg["start_weekday"] - 1 + (day - 1)) % 7
     return f"Den {day} ({WEEKDAYS[weekday_index]})"
 
 
 def export_schedule_to_html(cfg, shifts, schedule, output_dir="output", solution_index=1):
+    # vytvori slozku kdyz neexistuje a prida cas do nazvu aby se stare exporty neprepsaly
     os.makedirs(output_dir, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     file_path = os.path.join(output_dir, f"rozpis_{timestamp}_reseni_{solution_index}.html")
 
+    # seskupi smeny podle dne aby mel kazdy den v tabulce jeden radek
     by_day = {}
     for index, (day, shift_type, _) in enumerate(shifts):
         if day not in by_day:
             by_day[day] = {"day": [], "night": []}
         by_day[day][shift_type] = list(schedule[index])
 
+    # pripravi pocitadla pro kazdeho lekare pred pruchodem smen
     summary = {}
     for doc in cfg["doctors"]:
         summary[doc["name"]] = {
@@ -33,6 +37,7 @@ def export_schedule_to_html(cfg, shifts, schedule, output_dir="output", solution
             "pref_total": 0,
         }
 
+    # napocita kolik ma kdo dennich a nocnich smen a kolikrat vysla preference
     for index, (_, shift_type, _) in enumerate(shifts):
         for name in schedule[index]:
             summary[name][shift_type] += 1
@@ -44,6 +49,7 @@ def export_schedule_to_html(cfg, shifts, schedule, output_dir="output", solution
     rows_html = []
     for day in range(1, cfg["days"] + 1):
         day_shifts = by_day.get(day, {"day": [], "night": []})
+        # html.escape osetri specialni znaky ve jmenech aby nerozbily html tabulku
         day_names = html.escape(", ".join(day_shifts["day"]) or "-")
         night_names = html.escape(", ".join(day_shifts["night"]) or "-")
         rows_html.append(
@@ -54,6 +60,7 @@ def export_schedule_to_html(cfg, shifts, schedule, output_dir="output", solution
             f"</tr>"
         )
 
+    # druha tabulka ukazuje ferovost rozpisu a jak casto vysla preference
     summary_rows_html = []
     for name, stats in summary.items():
         total = stats["day"] + stats["night"]
@@ -75,6 +82,7 @@ def export_schedule_to_html(cfg, shifts, schedule, output_dir="output", solution
         )
 
     title = html.escape(cfg["name"])
+    # ve style jsou zdvojene zavorky kvuli f-stringu a media print drzi barvy i pri tisku
     page_html = f"""<!DOCTYPE html>
 <html lang="cs">
 <head>
@@ -121,6 +129,7 @@ def export_schedule_to_html(cfg, shifts, schedule, output_dir="output", solution
 </html>
 """
 
+    # zapise vygenerovanou stranku v utf-8 aby se nerozbila cestina
     with open(file_path, "w", encoding="utf-8") as file:
         file.write(page_html)
 

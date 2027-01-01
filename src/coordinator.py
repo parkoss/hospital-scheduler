@@ -9,6 +9,7 @@ import time
 
 from config_loader import build_shifts, check_feasibility, load_config
 from solver import generate_prefixes, solve_from_prefix
+# drzime si v ram jen max 50 reseni aby to pri milionech rozpisu nezaplnilo pamet
 MAX_SAVED_SOLUTIONS = 50
 
 
@@ -16,9 +17,11 @@ def write_log(log_path, message):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with open(log_path, "a", encoding="utf-8") as log_file:
         log_file.write(f"[{timestamp}] {message}\n")
+        # flush posle radek hned na disk takze pri padu pc zustane vsechno ulozene
         log_file.flush()
 
 
+# posila stav jednoho procesu hlavnimu programu pres frontu
 def send_worker_status(result_queue, worker_id, state, stats):
     result_queue.put({
         "type": "status",
@@ -30,14 +33,17 @@ def send_worker_status(result_queue, worker_id, state, stats):
     })
 
 
+# hlida jestli se ma worker zastavit nebo pockat v pauze
 def should_stop_worker(worker_id, result_queue, log_path, stats, stop_event, run_event):
     if stop_event.is_set():
         return True
 
+    # kdyz neni nastaveny run_event znamena to ze uzivatel dal pauzu
     if not run_event.is_set():
         send_worker_status(result_queue, worker_id, "paused", stats)
         write_log(log_path, "Výpočet pozastaven")
 
+        # wait misto obycejneho cyklu nezatezuje zbytecne cpu a kontroluje i stop
         while not run_event.is_set() and not stop_event.is_set():
             run_event.wait(0.1)
 
@@ -50,11 +56,13 @@ def should_stop_worker(worker_id, result_queue, log_path, stats, stop_event, run
     return False
 
 
+# resi co se stane kdyz solver najde jeden platny rozpis
 def handle_solution_found(
     schedule, worker_id, mode, limit, result_queue,
     log_path, stats, stop_event, shared_found,
 ):
     if mode == "LIMIT":
+        # zamek brani tomu aby dva procesi najednou prekrocily limit
         with shared_found.get_lock():
             if shared_found.value >= limit:
                 stop_event.set()
@@ -76,10 +84,12 @@ def handle_solution_found(
             "schedule": schedule,
         })
 
+    # u all a timeout posilame prubezny stav jen po stovce aby se nezahltila fronta
     if mode != "LIMIT" and stats["found"] % 100 == 0:
         send_worker_status(result_queue, worker_id, "running", stats)
 
 
+# funkce musi byt mimo tridu protoze windows spousti procesy pres spawn
 def worker_process(
     worker_id, cfg, shifts, task_queue, result_queue,
     stop_event, run_event, shared_found, log_dir,
@@ -87,6 +97,7 @@ def worker_process(
     log_path = os.path.join(log_dir, f"worker_{worker_id}.log")
     mode = cfg["mode"]
     limit = cfg["limit"]
+    # pocita se ve slovniku aby se nemuselo pouzivat nonlocal ve vnitrnich funkcich
     stats = {
         "tasks": 0,
         "found": 0,
@@ -94,6 +105,7 @@ def worker_process(
         "current_task": "-",
     }
 
+    # pomocne funkce aby solver nemusel znat vsechny parametry okolo multiprocessing
     def should_stop():
         return should_stop_worker(
             worker_id, result_queue, log_path, stats, stop_event, run_event
@@ -115,6 +127,7 @@ def worker_process(
             except queue.Empty:
                 continue
 
+            # none ve fronte je znacka ze uz neni dalsi prace a worker ma skoncit
             if prefix is None:
                 break
 
@@ -135,6 +148,7 @@ def worker_process(
             send_worker_status(result_queue, worker_id, "idle", stats)
 
     except Exception as error:
+        # kdyz worker spadne zapiseme chybu do jeho logu a nahlasime stav error
         write_log(log_path, f"CHYBA: {error}")
         send_worker_status(result_queue, worker_id, "error", stats)
     else:
@@ -153,6 +167,7 @@ class SchedulerCoordinator:
         self.lock = threading.Lock()
         self._reset()
 
+    # vynuluje stav pred novym behem at se nemicha s predchozim spustenim
     def _reset(self):
         self.cfg = None
         self.shifts = []
@@ -182,10 +197,12 @@ class SchedulerCoordinator:
             return False
 
         self._reset()
+        # kazdy beh ma svoji slozku s casovym razitkem aby se stare logy neprepsaly
         run_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         self.log_dir = os.path.join(self.logs_root, f"run_{run_id}")
         os.makedirs(self.log_dir, exist_ok=True)
 
+        # json se cte vzdy znovu takze po uprave souboru staci dat restart
         try:
             self.cfg = load_config(self.config_path)
         except (OSError, ValueError, KeyError) as error:
@@ -203,6 +220,7 @@ class SchedulerCoordinator:
 
         self.shifts = build_shifts(self.cfg)
         target_tasks = self.cfg["workers"] * 4
+        # rozdeli zacatek hledani na unikatni prefixy aby se zadna vetev nepocitala dvakrat
         prefixes = generate_prefixes(self.cfg, self.shifts, target=target_tasks)
         self.start_time = time.time()
 
@@ -212,14 +230,17 @@ class SchedulerCoordinator:
             self._log("0 řešení (žádný platný začátek rozpisu)")
             return True
 
+        # nespoustime vic procesu nez kolik je ukolu aby nektery zbytecne nestal
         worker_count = min(self.cfg["workers"], len(prefixes))
         self.stop_event = mp.Event()
         self.run_event = mp.Event()
         self.run_event.set()
+        # sdilene cislo pres vice procesu pro presne pocitani v rezimu limit
         self.shared_found = mp.Value("i", 0)
         task_queue = mp.Queue()
         self.result_queue = mp.Queue()
 
+        # vlozi vsechny ukoly a za ne jednu stopku none pro kazdy proces
         for prefix in prefixes:
             task_queue.put(prefix)
         for _ in range(worker_count):
@@ -231,6 +252,7 @@ class SchedulerCoordinator:
             f"procesů={worker_count} | úkolů={len(prefixes)}"
         )
 
+        # misto vlaken pouzivame procesy protoze vlakna v pythonu brzdi gil
         for worker_id in range(1, worker_count + 1):
             self.worker_status[worker_id] = {
                 "state": "starting",
@@ -248,10 +270,12 @@ class SchedulerCoordinator:
             process.start()
             self.processes.append(process)
 
+        # samostatne vlakno jen sbira spravy a hlida timeout aby zustalo menu pouzitelne
         self.monitor_thread = threading.Thread(target=self._monitor_workers, daemon=True)
         self.monitor_thread.start()
         return True
 
+    # vybere z fronty vsechny nove zpravy od workeru bez cekani
     def _read_messages(self):
         if self.result_queue is None:
             return
@@ -275,6 +299,7 @@ class SchedulerCoordinator:
                     if len(self.solutions) < MAX_SAVED_SOLUTIONS:
                         self.solutions.append(message["schedule"])
 
+    # vlakno na pozadi kontroluje procesy a hlida timeout
     def _monitor_workers(self):
         while any(process.is_alive() for process in self.processes):
             self._read_messages()
@@ -292,6 +317,7 @@ class SchedulerCoordinator:
 
             time.sleep(0.1)
 
+        # posledni docitani fronty aby nezmizely zpravy odeslane tesne pred koncem
         self._read_messages()
         for process in self.processes:
             process.join(timeout=1.0)
@@ -329,6 +355,7 @@ class SchedulerCoordinator:
         with self.lock:
             if self.state != "paused":
                 return False
+            # pricte delku pauzy aby se cas straveny v pauze nepocital do behu
             self.paused_total += time.time() - self.pause_start
             self.pause_start = None
             self.state = "running"
@@ -343,11 +370,13 @@ class SchedulerCoordinator:
         if self.state in ("running", "paused"):
             self._log("Zastavení výpočtu")
 
+        # musi se nastavit i run_event aby se hned probudil i pozastaveny worker
         self.stop_event.set()
         self.run_event.set()
 
         for process in self.processes:
             process.join(timeout=2.0)
+            # pojistka kdyby nektery proces nezareagoval vcas na stop_event
             if process.is_alive():
                 process.terminate()
                 process.join(timeout=1.0)
@@ -359,6 +388,7 @@ class SchedulerCoordinator:
         self.stop()
         return self.start()
 
+    # vraci cisty cas vypoctu bez doby v pauze
     def get_elapsed_seconds(self):
         if self.start_time is None:
             return 0.0
@@ -372,6 +402,7 @@ class SchedulerCoordinator:
 
         return max(0.0, now - self.start_time - self.paused_total)
 
+    # bez zamku aby se dala volat uvnitr get_status a nevznikl deadlock
     def _count_found_unlocked(self):
         if self.cfg and self.cfg["mode"] == "LIMIT" and self.shared_found is not None:
             return self.shared_found.value
@@ -383,6 +414,7 @@ class SchedulerCoordinator:
 
     def get_status(self):
         with self.lock:
+            # vraci kopii dat aby je menu mohlo vypsat bez problemu s vlaknem
             workers_copy = {
                 worker_id: dict(info)
                 for worker_id, info in sorted(self.worker_status.items())

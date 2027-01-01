@@ -7,6 +7,7 @@ from coordinator import SchedulerCoordinator
 from html_export import export_schedule_to_html
 
 
+# najde vsechny json soubory ve slozce config a seradi je podle nazvu
 def list_configs(config_dir="config"):
     if not os.path.isdir(config_dir):
         return []
@@ -14,6 +15,7 @@ def list_configs(config_dir="config"):
     return sorted(os.path.join(config_dir, f) for f in files)
 
 
+# necha uzivatele vybrat jiny json bez nutnosti zasahovat do kodu
 def choose_config(current_path):
     configs = list_configs()
     if not configs:
@@ -29,6 +31,7 @@ def choose_config(current_path):
     if not choice:
         return current_path
 
+    # osetreni aby program nespadl kdyz uzivatel zada misto cisla text nebo spatny index
     if choice.isdigit():
         index = int(choice) - 1
         if 0 <= index < len(configs):
@@ -38,6 +41,7 @@ def choose_config(current_path):
     return current_path
 
 
+# bere kopii stavu z coordinatoru a vypise prehled celkoveho behu i jednotlivich procesu
 def print_status(coordinator):
     status = coordinator.get_status()
     print("\n--- AKTUÁLNÍ STAV ---")
@@ -76,6 +80,7 @@ def print_menu(config_path):
     print("8 / exit    - Ukončit aplikaci")
 
 
+# pri startu se jen pripravi coordinator ale zadny vypocet se sam nespousti
 def main():
     configs = list_configs()
     config_path = configs[0] if configs else "config/vo1.json"
@@ -86,6 +91,7 @@ def main():
 
     try:
         while True:
+            # strip a lower aby fungovaly prikazy i s mezerou nebo velkymi pismeny
             command = input("\nPříkaz> ").strip().lower()
 
             if command in ("1", "start"):
@@ -132,6 +138,7 @@ def main():
                     print("Neplatné číslo řešení.")
                     continue
 
+                # index - 1 protoze uzivatel vybira od 1 ale seznam v pythonu zacina na 0
                 path = export_schedule_to_html(
                     coordinator.cfg,
                     coordinator.shifts,
@@ -143,6 +150,7 @@ def main():
             elif command in ("7", "config"):
                 new_path = choose_config(config_path)
                 if new_path != config_path:
+                    # pred prepnutim na novy json nejdriv zastavi stary beh aby nezustaly viset procesy
                     coordinator.stop()
                     config_path = new_path
                     coordinator = SchedulerCoordinator(config_path)
@@ -162,11 +170,14 @@ def main():
 
     except KeyboardInterrupt:
         print("\nPřerušeno uživatelem, ukončuji procesy...")
+        # kdyz uzivatel zmackne ctrl+c tak se stejne bezpecne ukonci vsechny workery
         coordinator.stop()
 
 
 
+# na windows je to nutne kvuli multiprocessing aby se menu pri startu workeru nespustilo znovu
 if __name__ == "__main__":
+    # prida slozku src do sys.path aby importy fungovaly i pri spusteni z korene projektu
     src_dir = os.path.dirname(os.path.abspath(__file__))
     if src_dir not in sys.path:
         sys.path.insert(0, src_dir)
